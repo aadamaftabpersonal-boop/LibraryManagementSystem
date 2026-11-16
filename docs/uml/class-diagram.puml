@@ -337,4 +337,27 @@ Command <|.. InventoryCommand
 commands --> Library : each command holds\na Library reference >
 commands ..> ReportFormatter : reports use >
 AddMemberCommand ..> MemberFactory
+
+note bottom of LibraryException
+  <b>Messages (PS section 7)</b>
+  ItemNotFoundException : item <id> not found
+  MemberNotFoundException : member <id> not found
+  ItemNotAvailableException : <id> is on loan | <id> cannot be borrowed
+  BorrowLimitExceededException : <memberId> has reached the limit of <max>
+  ItemNotOnLoanException : <id> is not on loan
+end note
+
+note bottom of CommandRegistry
+  <b>Commands (PS section 5) -> Library method</b>
+  ADD_BOOK / ADD_MAGAZINE / ADD_REFERENCE -> addItem
+  ADD_MEMBER -> addMember (via MemberFactory)
+  BORROW -> borrow : "OK due on day N"
+  RETURN -> returnItem : "OK fine N"
+  ADVANCE -> advance : "OK today is day N"
+  SEARCH -> search : id|TYPE|title, by title
+  LOANS -> loansOf : itemId|title|dueDay, by due day then item ID
+  OVERDUE -> overdueLoans : itemId|memberId|daysLate|fine, most late first then item ID
+  INVENTORY -> inventory : itemId|TYPE|status, by item ID
+  Empty report prints NONE
+end note
 @enduml
