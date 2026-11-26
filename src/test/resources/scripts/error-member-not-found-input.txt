@@ -1,0 +1,6 @@
+ADD_BOOK|B1|Introduction to Algorithms|Cormen
+ADD_REFERENCE|R1|Mahabharata|Vyasa
+ADD_MEMBER|S1|Ananya Rao|STUDENT
+ADD_MEMBER|T1|Ravi Kumar|STAFF
+BORROW|X1|B1
+LOANS|X1
