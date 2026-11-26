@@ -29,8 +29,11 @@ public abstract class Member{
     public int hashCode(){
         return id.hashCode();
     }
+    public boolean canBorrow(int currentLoans){
+        return currentLoans < getMaxItems();
+    }
     public void ensureCanBorrow(int currentLoans){
-        if(currentLoans>=getMaxItems()){
+        if(!canBorrow(currentLoans)){
             throw new BorrowLimitExceededException(id, getMaxItems());
         }
     }

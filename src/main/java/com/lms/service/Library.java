@@ -1,6 +1,7 @@
 package com.lms.service;
 
 import com.lms.domain.exception.ItemNotAvailableException;
+import com.lms.domain.exception.ReservationNotAllowedException;
 import com.lms.domain.item.Borrowable;
 import com.lms.domain.item.ItemStatus;
 import com.lms.domain.item.LibraryItem;
@@ -26,6 +27,7 @@ public class Library {
     private final MemberRegistry members = new MemberRegistry();
     private final LoanRegistry loans = new LoanRegistry();
     private final SimulatedClock clock = new SimulatedClock();
+    private final ReservationQueue reservations = new ReservationQueue();
 
     public void addItem(LibraryItem item) {
         catalog.add(item);
@@ -38,9 +40,7 @@ public class Library {
     public Loan borrow(String memberId, String itemId) {
         Member member = members.get(memberId);
         LibraryItem item = catalog.get(itemId);
-        if (!(item instanceof Borrowable borrowable)) {
-            throw ItemNotAvailableException.notBorrowable(itemId);
-        }
+        Borrowable borrowable = requireBorrowable(item);
         if (loans.isOnLoan(itemId)) {
             throw ItemNotAvailableException.onLoan(itemId);
         }
@@ -51,10 +51,49 @@ public class Library {
         return loan;
     }
 
-    public int returnItem(String itemId) {
+    /**
+     * Takes the item back and works out the fine. If members are waiting for it,
+     * the item goes straight to the first one who is below their limit.
+     */
+    public ReturnResult returnItem(String itemId) {
         catalog.get(itemId);
-        Loan loan = loans.close(itemId);
-        return loan.fineAsOf(clock.today());
+        Loan returned = loans.close(itemId);
+        int fine = returned.fineAsOf(clock.today());
+        return new ReturnResult(fine, issueToNextWaiting(returned.getItem()));
+    }
+
+    public void reserve(String memberId, String itemId) {
+        Member member = members.get(memberId);
+        LibraryItem item = catalog.get(itemId);
+        requireBorrowable(item);
+        Loan current = loans.find(itemId)
+                .orElseThrow(() -> ReservationNotAllowedException.available(itemId));
+        if (current.getMember().equals(member)) {
+            throw ReservationNotAllowedException.alreadyHolds(memberId, itemId);
+        }
+        if (reservations.contains(itemId, memberId)) {
+            throw ReservationNotAllowedException.alreadyReserved(memberId, itemId);
+        }
+        reservations.add(itemId, member);
+    }
+
+    private Optional<Loan> issueToNextWaiting(Borrowable item) {
+        for (Member waiting : reservations.waitingFor(item.getId())) {
+            if (waiting.canBorrow(loans.countFor(waiting.getId()))) {
+                reservations.remove(item.getId(), waiting);
+                Loan loan = new Loan(item, waiting, clock.today());
+                loans.open(loan);
+                return Optional.of(loan);
+            }
+        }
+        return Optional.empty();
+    }
+
+    private static Borrowable requireBorrowable(LibraryItem item) {
+        if (item instanceof Borrowable borrowable) {
+            return borrowable;
+        }
+        throw ItemNotAvailableException.notBorrowable(item.getId());
     }
 
     public List<LibraryItem> search(String text) {

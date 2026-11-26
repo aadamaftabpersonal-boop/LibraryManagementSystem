@@ -14,6 +14,7 @@ import com.lms.cli.command.AdvanceCommand;
 import com.lms.cli.command.LoansCommand;
 import com.lms.cli.command.OverdueCommand;
 import com.lms.cli.command.SearchCommand;
+import com.lms.cli.command.ReserveCommand;
 
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -40,6 +41,7 @@ public class Main {
         registry.register("SEARCH", new SearchCommand(library));
         registry.register("LOANS", new LoansCommand(library));
         registry.register("OVERDUE", new OverdueCommand(library));
+        registry.register("RESERVE", new ReserveCommand(library));
         return registry;
     }
 }

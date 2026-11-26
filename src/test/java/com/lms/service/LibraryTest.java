@@ -135,7 +135,7 @@ class LibraryTest {
         void returningOnTimeHasNoFineAndFreesTheItem() {
                 library.borrow("S1", "B1");
 
-                assertThat(library.returnItem("B1")).isZero();
+                assertThat(library.returnItem("B1").fine()).isZero();
                 assertThat(library.statusOf(book)).isEqualTo(ItemStatus.AVAILABLE);
             }
 
@@ -156,7 +156,7 @@ class LibraryTest {
         void lateReturnIsFinedByDaysLate() {
             library.borrow("S1", "B1");
             library.advance(20);
-            assertThat(library.returnItem("B1")).isEqualTo(12);
+            assertThat(library.returnItem("B1").fine()).isEqualTo(12);
         }
     }
 
