@@ -9,11 +9,18 @@ import com.lms.domain.member.Member;
 
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 
 public class Library {
 
     private static final Comparator<LibraryItem> BY_ID = Comparator.comparing(LibraryItem::getId);
+
+    private static final Comparator<LibraryItem> BY_TITLE_THEN_ID =
+            Comparator.comparing(LibraryItem::getTitle).thenComparing(LibraryItem::getId);
+
+    private static final Comparator<Loan> BY_DUE_DAY_THEN_ITEM_ID =
+            Comparator.comparingInt(Loan::getDueDay).thenComparing(loan -> loan.getItem().getId());
 
     private final Catalog catalog = new Catalog();
     private final MemberRegistry members = new MemberRegistry();
@@ -50,6 +57,32 @@ public class Library {
         return loan.fineAsOf(clock.today());
     }
 
+    public List<LibraryItem> search(String text) {
+        String needle = text.toLowerCase(Locale.ROOT);
+        return catalog.all().stream()
+                .filter(item -> item.getTitle().toLowerCase(Locale.ROOT).contains(needle))
+                .sorted(BY_TITLE_THEN_ID)
+                .toList();
+    }
+
+    public List<Loan> loansOf(String memberId) {
+        members.get(memberId);
+        return loans.loansOf(memberId).stream()
+                .sorted(BY_DUE_DAY_THEN_ITEM_ID)
+                .toList();
+    }
+
+    public List<Loan> overdueLoans() {
+        int today = clock.today();
+        Comparator<Loan> mostLateFirst = Comparator
+                .comparingInt((Loan loan) -> loan.daysLate(today)).reversed()
+                .thenComparing(loan -> loan.getItem().getId());
+        return loans.all().stream()
+                .filter(loan -> loan.isOverdue(today))
+                .sorted(mostLateFirst)
+                .toList();
+    }
+
     public List<LibraryItem> inventory() {
         return catalog.all().stream()
                 .sorted(BY_ID)
@@ -71,7 +104,7 @@ public class Library {
         return clock.today();
     }
 
-    public int advance(int days){
+    public int advance(int days) {
         return clock.advance(days);
     }
 }

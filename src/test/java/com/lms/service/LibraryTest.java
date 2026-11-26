@@ -12,7 +12,9 @@ import com.lms.domain.exception.ItemNotFoundException;
 import com.lms.domain.exception.ItemNotOnLoanException;
 import com.lms.domain.exception.BorrowLimitExceededException;
 import com.lms.domain.exception.MemberNotFoundException;
+import com.lms.domain.member.Faculty;
 import com.lms.domain.member.Student;
+import com.lms.domain.loan.Loan;
 import org.junit.jupiter.api.Nested;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -155,6 +157,74 @@ class LibraryTest {
             library.borrow("S1", "B1");
             library.advance(20);
             assertThat(library.returnItem("B1")).isEqualTo(12);
+        }
+    }
+
+    @Nested
+    class Reports {
+
+        @BeforeEach
+        void addItemsAndMembers() {
+            library.addItem(new Book("B1", "Introduction to Algorithms", "Cormen"));
+            library.addItem(new Book("B2", "Modern Operating Systems", "Tanenbaum"));
+            library.addItem(new Book("B3", "The Art of Computer Programming", "Knuth"));
+            library.addItem(new Magazine("M1", "Resonance", "Oct 2026"));
+            library.addMember(new Student("S1", "Ananya Rao"));
+            library.addMember(new Faculty("F1", "Meera Iyer"));
+        }
+
+        @Test
+        void searchIsCaseInsensitiveAndSortedByTitle() {
+            assertThat(library.search("O"))
+                    .extracting(LibraryItem::getId)
+                    .containsExactly("B1", "B2", "M1", "B3");
+        }
+
+        @Test
+        void searchWithNoMatchIsEmpty() {
+            assertThat(library.search("xyz")).isEmpty();
+        }
+
+        @Test
+        void loansAreSortedByDueDayThenItemId() {
+            library.borrow("S1", "M1");
+            library.advance(1);
+            library.borrow("S1", "B2");
+            library.borrow("S1", "B1");
+
+            assertThat(library.loansOf("S1"))
+                    .extracting(loan -> loan.getItem().getId())
+                    .containsExactly("M1", "B1", "B2");
+        }
+
+        @Test
+        void loansOfUnknownMemberFails() {
+            assertThatThrownBy(() -> library.loansOf("X1"))
+                    .isInstanceOf(MemberNotFoundException.class)
+                    .hasMessage("member X1 not found");
+        }
+
+        @Test
+        void loanIsNotOverdueOnItsDueDay() {
+            library.borrow("S1", "B1");
+            library.advance(14);
+
+            assertThat(library.overdueLoans()).isEmpty();
+        }
+
+        @Test
+        void overdueListsMostLateFirstThenItemIdWithFine() {
+            library.borrow("F1", "B2");
+            library.borrow("S1", "M1");
+            library.borrow("S1", "B1");
+            library.advance(35);
+
+            assertThat(library.overdueLoans())
+                    .extracting(loan -> loan.getItem().getId())
+                    .containsExactly("B1", "M1", "B2");
+            Loan first = library.overdueLoans().get(0);
+            assertThat(first.daysLate(library.today())).isEqualTo(21);
+            assertThat(first.fineAsOf(library.today())).isEqualTo(42);
         }
     }
 }

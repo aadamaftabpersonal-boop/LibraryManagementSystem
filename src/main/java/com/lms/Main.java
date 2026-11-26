@@ -11,6 +11,9 @@ import com.lms.cli.command.BorrowCommand;
 import com.lms.cli.command.ReturnCommand;
 import com.lms.service.Library;
 import com.lms.cli.command.AdvanceCommand;
+import com.lms.cli.command.LoansCommand;
+import com.lms.cli.command.OverdueCommand;
+import com.lms.cli.command.SearchCommand;
 
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -34,6 +37,9 @@ public class Main {
         registry.register("BORROW", new BorrowCommand(library));
         registry.register("RETURN", new ReturnCommand(library));
         registry.register("ADVANCE", new AdvanceCommand(library));
+        registry.register("SEARCH", new SearchCommand(library));
+        registry.register("LOANS", new LoansCommand(library));
+        registry.register("OVERDUE", new OverdueCommand(library));
         return registry;
     }
 }
