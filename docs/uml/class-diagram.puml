@@ -89,6 +89,7 @@ package "domain.member" {
     +getName() : String
     +{abstract} getMaxItems() : int
     +{abstract} getLoanPeriodDays() : int
+    +canBorrow(currentLoans : int) : boolean
     +ensureCanBorrow(currentLoans : int) : void
   }
 
@@ -165,6 +166,11 @@ package "domain.exception" {
   class ItemNotOnLoanException {
     +ItemNotOnLoanException(itemId : String)
   }
+  class ReservationNotAllowedException {
+    +{static} available(itemId : String)
+    +{static} alreadyHolds(memberId : String, itemId : String)
+    +{static} alreadyReserved(memberId : String, itemId : String)
+  }
 }
 
 ' =========================== SERVICES ===========================
@@ -175,10 +181,14 @@ package "service" {
     -members : MemberRegistry
     -loans : LoanRegistry
     -clock : SimulatedClock
+    -reservations : ReservationQueue
+    -{static} BY_TITLE_THEN_ID : Comparator<LibraryItem>
+    -{static} BY_DUE_DAY_THEN_ITEM_ID : Comparator<Loan>
     +addItem(item : LibraryItem) : void
     +addMember(member : Member) : void
     +borrow(memberId : String, itemId : String) : Loan
-    +returnItem(itemId : String) : int
+    +returnItem(itemId : String) : ReturnResult
+    +reserve(memberId : String, itemId : String) : void
     +advance(days : int) : int
     +search(text : String) : List<LibraryItem>
     +loansOf(memberId : String) : List<Loan>
@@ -211,6 +221,19 @@ package "service" {
     +countFor(memberId : String) : int
     +loansOf(memberId : String) : List<Loan>
     +all() : Collection<Loan>
+  }
+
+  class ReservationQueue {
+    -waiting : Map<String, List<Member>>
+    +add(itemId : String, member : Member) : void
+    +contains(itemId : String, memberId : String) : boolean
+    +waitingFor(itemId : String) : List<Member>
+    +remove(itemId : String, member : Member) : void
+  }
+
+  class ReturnResult <<record>> {
+    +fine() : int
+    +issued() : Optional<Loan>
   }
 
   class SimulatedClock {
@@ -283,6 +306,7 @@ package "cli.command" as commands {
   AddMemberCommand -[hidden]down- SearchCommand
   InventoryCommand -[hidden]down- LoansCommand
   class InventoryCommand
+  class ReserveCommand
 }
 
 ' =========================== RELATIONSHIPS ===========================
@@ -307,11 +331,16 @@ LibraryException <|-- MemberNotFoundException
 LibraryException <|-- ItemNotAvailableException
 LibraryException <|-- BorrowLimitExceededException
 LibraryException <|-- ItemNotOnLoanException
+LibraryException <|-- ReservationNotAllowedException
 
 Library *-- "1" Catalog
 Library *-- "1" MemberRegistry
 Library *-- "1" LoanRegistry
 Library *-- "1" SimulatedClock
+Library *-- "1" ReservationQueue
+Library ..> ReturnResult : <<creates>>
+ReservationQueue o-- "0..*" Member
+ReturnResult --> "0..1" Loan
 Library ..> ItemStatus
 Catalog o-- "0..*" LibraryItem
 MemberRegistry o-- "0..*" Member
@@ -333,6 +362,7 @@ Command <|.. SearchCommand
 Command <|.. LoansCommand
 Command <|.. OverdueCommand
 Command <|.. InventoryCommand
+Command <|.. ReserveCommand
 
 commands --> Library : each command holds\na Library reference >
 commands ..> ReportFormatter : reports use >
@@ -345,6 +375,7 @@ note bottom of LibraryException
   ItemNotAvailableException : <id> is on loan | <id> cannot be borrowed
   BorrowLimitExceededException : <memberId> has reached the limit of <max>
   ItemNotOnLoanException : <id> is not on loan
+  ReservationNotAllowedException : <id> is available | <memberId> already has <id> | <memberId> already reserved <id>
 end note
 
 note bottom of CommandRegistry
@@ -352,7 +383,8 @@ note bottom of CommandRegistry
   ADD_BOOK / ADD_MAGAZINE / ADD_REFERENCE -> addItem
   ADD_MEMBER -> addMember (via MemberFactory)
   BORROW -> borrow : "OK due on day N"
-  RETURN -> returnItem : "OK fine N"
+  RETURN -> returnItem : "OK fine N" (+ ", issued to M due on day D")
+  RESERVE -> reserve : "OK reserved" (bonus)
   ADVANCE -> advance : "OK today is day N"
   SEARCH -> search : id|TYPE|title, by title
   LOANS -> loansOf : itemId|title|dueDay, by due day then item ID

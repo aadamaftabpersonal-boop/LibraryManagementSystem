@@ -4,6 +4,7 @@
 - Items: LibraryItem (abstract), Book, Magazine, ReferenceBook
 - Members: Member (abstract), Student, Staff, Faculty
 - Loan, Library (coordinator), Catalog, MemberRegistry, LoanRegistry, SimulatedClock
+- Reservations (bonus): ReservationQueue, ReturnResult
 - Capability: Borrowable (interface)
 
 ## Verbs → Methods
@@ -11,7 +12,8 @@
 - borrow → Library.borrow(memberId, itemId)
 - return → Library.returnItem(itemId)
 - advance → Library.advance(days) → SimulatedClock.advance(days)
-- search / list loans / overdue / inventory → Library report methods
+- search / list loans / overdue / inventory → Library.search / loansOf / overdueLoans / inventory
+- reserve → Library.reserve(memberId, itemId)
 
 ## Where Each Rule Lives
 
@@ -26,6 +28,9 @@
 | Item on loan to only one member        | `LoanRegistry` (map keyed by item ID)           |
 | Member limit check                     | `Member.ensureCanBorrow(currentLoans)`          |
 | Time only moves via ADVANCE            | `SimulatedClock`                                |
+| Report sort orders                     | `Comparator` constants / local comparator in `Library` |
+| Reservation queue order (first come)   | `ReservationQueue` (list per item ID)           |
+| Who gets a returned reserved item      | `Library.issueToNextWaiting` using `Member.canBorrow` |
 
 ## Failures → Exceptions
 
@@ -37,6 +42,9 @@
 | Item not borrowable       | ItemNotAvailableException    | `Library.borrow`            |
 | Member at limit           | BorrowLimitExceededException | `Member.ensureCanBorrow`    |
 | Return of item not on loan| ItemNotOnLoanException       | `LoanRegistry.close(itemId)`|
+| Reserve available item    | ReservationNotAllowedException | `Library.reserve`         |
+| Reserve item you hold     | ReservationNotAllowedException | `Library.reserve`         |
+| Reserve the same item twice | ReservationNotAllowedException | `Library.reserve`       |
 
 All extend `LibraryException` (unchecked) and are caught once, in `CommandLoop`,
 which prints `ERROR <message>` and continues.
@@ -49,3 +57,7 @@ which prints `ERROR <message>` and continues.
 - **Storage uses HashMap**; each report sorts with its own `Comparator`.
 - **BORROW check order**: member → item → borrowable → on loan → limit.
 - **Exceptions build their own messages** from the data they receive, so each message is written once.
+- **SEARCH sorts by title exactly as written** (case-sensitive `String` order), then by ID; the match itself is case-insensitive.
+- **OVERDUE sorts with a comparator built per call**, because days late depend on today.
+- **RETURN returns a `ReturnResult`** (fine + optional new loan) so the command can print the hand-over without the service printing anything.
+- **RESERVE check order**: member → item → borrowable → on loan → already holds → already reserved.
